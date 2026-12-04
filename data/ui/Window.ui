@@ -10,6 +10,14 @@
       <class name="apostrophe-window" />
     </style>
     <property name="content">
+      <object class="AdwOverlaySplitView" id="split_view">
+        <property name="show-sidebar" bind-source="ApostropheWindow" bind-property="show-sidebar" bind-flags="bidirectional|sync-create" />
+        <property name="sidebar">
+          <object class="ApostropheSidebar" id="sidebar">
+            <signal name="file-activated" handler="on_sidebar_file_activated" swapped="no" />
+          </object>
+        </property>
+        <property name="content">
       <object class="GtkOverlay" id="AppOverlay">
         <property name="name">FullscreenOverlay</property>
         <property name="child">
@@ -247,6 +255,8 @@ If you're unsure about the contents of this file, open it in the Restricted Prev
             </child>
           </object>
         </child>
+      </object>
+        </property>
       </object>
     </property>
   </template>

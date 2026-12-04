@@ -6,6 +6,13 @@
     <child>
       <object class="AdwHeaderBar" id="headerbar">
         <child type="start">
+          <object class="GtkToggleButton">
+            <property name="tooltip-text" translatable="yes">Toggle Sidebar</property>
+            <property name="action-name">win.sidebar</property>
+            <property name="icon-name">sidebar-show-symbolic</property>
+          </object>
+        </child>
+        <child type="start">
           <object class="GtkButton">
             <property name="tooltip-text" translatable="yes">New File</property>
             <property name="action-name">app.new-window</property>

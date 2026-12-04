@@ -126,6 +126,20 @@
         Whether showing of preview is active when launching a new window.
       </description>
     </key>
+    <key name='sidebar-active' type='b'>
+      <default>true</default>
+      <summary>Sidebar active</summary>
+      <description>
+        Whether the folder sidebar is shown when launching a new window.
+      </description>
+    </key>
+    <key name='sidebar-folder' type='s'>
+      <default>''</default>
+      <summary>Sidebar folder</summary>
+      <description>
+        Path of the folder last shown in the sidebar.
+      </description>
+    </key>
     <key name='bigger-text' type='b'>
       <default>false</default>
       <summary>Text size</summary>

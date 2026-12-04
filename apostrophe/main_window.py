@@ -41,6 +41,7 @@ from apostrophe.text_view_format_inserter import FormatInserter
 from apostrophe.preview_security import PreviewSecurityHandler
 from apostrophe.pride import apply_seasonal_style
 from apostrophe.sized_bin import ApostropheSizedBin
+from apostrophe.sidebar import ApostropheSidebar
 
 LOGGER = logging.getLogger('apostrophe')
 
@@ -63,6 +64,7 @@ class MainWindow(Adw.ApplicationWindow):
     discard_infobar = Gtk.Template.Child()
     preview_spinner = Gtk.Template.Child()
     webview_snapshot = Gtk.Template.Child()
+    sidebar = Gtk.Template.Child()
 
     headerbars_breakpointbin = Gtk.Template.Child()
     headerbars_breakpoint = Gtk.Template.Child()
@@ -71,6 +73,7 @@ class MainWindow(Adw.ApplicationWindow):
     is_fullscreen = GObject.Property(type=bool, default=False)
 
     preview = GObject.Property(type=bool, default=False)
+    show_sidebar = GObject.Property(type=bool, default=True)
     preview_layout = GObject.Property(type=int, default=1)
 
     did_change = GObject.Property(type=bool, default=False)
@@ -192,6 +195,9 @@ class MainWindow(Adw.ApplicationWindow):
         self.add_action(action)
         self.connect("notify::preview", self.toggle_preview)
 
+        action = Gio.PropertyAction.new("sidebar", self, "show-sidebar")
+        self.add_action(action)
+
         # currently unused, we rather open a new window
         action = Gio.SimpleAction.new("new", None)
         action.connect("activate", self.new_document)
@@ -297,6 +303,15 @@ class MainWindow(Adw.ApplicationWindow):
             Gio.SettingsBindFlags.DEFAULT|Gio.SettingsBindFlags.GET_NO_CHANGES)
         self.settings.bind("preview-active", self, "preview",
             Gio.SettingsBindFlags.DEFAULT|Gio.SettingsBindFlags.GET_NO_CHANGES)
+        self.settings.bind("sidebar-active", self, "show-sidebar",
+            Gio.SettingsBindFlags.DEFAULT|Gio.SettingsBindFlags.GET_NO_CHANGES)
+
+        # Reopen the last folder shown in the sidebar
+        if folder_path := self.settings.get_string("sidebar-folder"):
+            folder = Gio.File.new_for_path(folder_path)
+            if folder.query_exists(None):
+                self.sidebar.set_folder(folder)
+        self.sidebar.connect("notify::folder", self._on_sidebar_folder_changed)
 
         self.new_document()
 
@@ -553,6 +568,11 @@ class MainWindow(Adw.ApplicationWindow):
         self.current.gfile = file
         self.preview_security_handler.set_file_security_level()
 
+        # Show the file's folder in the sidebar if none is open yet
+        if self.sidebar.folder is None and file.is_native():
+            self.sidebar.set_folder(file.get_parent())
+        GLib.idle_add(self.sidebar.select_file, file)
+
         if self.text_changed_handler_id:
             self.textview.get_buffer().disconnect(self.text_changed_handler_id)
 
@@ -562,6 +582,31 @@ class MainWindow(Adw.ApplicationWindow):
         self.current.gfile.load_contents_async(None,
                                                self._load_contents_cb, None)
         self._set_file_monitor()
+
+    @Gtk.Template.Callback()
+    def on_sidebar_file_activated(self, _sidebar, file):
+        """Open a file picked in the sidebar in this window,
+        asking to save unsaved changes first."""
+        if self.current.gfile and self.current.gfile.equal(file):
+            return
+
+        # keep the highlight on the open file until the switch is confirmed
+        GLib.idle_add(self.sidebar.select_file, self.current.gfile)
+
+        def callback(window):
+            window.did_change = False
+            window.delete_snapshot()
+            if window.file_monitor:
+                window.file_monitor.cancel()
+            window.discard_infobar.set_revealed(False)
+            window.load_file(file)
+
+        self.check_change(callback)
+
+    def _on_sidebar_folder_changed(self, sidebar, _pspec):
+        folder = sidebar.folder
+        path = folder.get_path() if folder else None
+        self.settings.set_string("sidebar-folder", path or "")
 
     @Gtk.Template.Callback()
     def reload_file(self, *args):

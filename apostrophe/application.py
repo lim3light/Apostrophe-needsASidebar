@@ -115,6 +115,7 @@ class Application(Adw.Application):
         self.set_accels_for_action("win.hemingway_mode", ["<Ctl>t"])
         self.set_accels_for_action("win.preview", ["<Ctl>p"])
         self.set_accels_for_action("win.fullscreen", ["F11"])
+        self.set_accels_for_action("win.sidebar", ["F9"])
         self.set_accels_for_action("win.find", ["<Ctl>f"])
         self.set_accels_for_action("win.find_replace", ["<Ctl>h"])
         self.set_accels_for_action("app.spellcheck", ["F7"])
