@@ -26,7 +26,7 @@ from apostrophe.settings import Settings
 
 gi.require_version('WebKit', '6.0')
 gi.require_version('Gtk', '4.0')
-from gi.repository import Gtk, WebKit, GObject
+from gi.repository import Gio, Gtk, WebKit, GObject
 
 from apostrophe import config
 from apostrophe.preview_converter import PreviewConverter
@@ -104,6 +104,10 @@ class PreviewHandler:
                 # All links will be opened in default browser, but local files are opened in apps.
                 self.web_view.connect("decide-policy", self.on_click_link)
 
+                # Links to other markdown files open in this window
+                self.web_view.connect("open-file",
+                    lambda _view, file: self.window().on_sidebar_file_activated(None, file))
+
                 self.web_view.connect("context-menu", self.on_right_click)
 
                 # Bind the windows topbar height to the webview's top margin
@@ -124,7 +128,9 @@ class PreviewHandler:
                 self.web_view_pending_html = html
             else:
                 self.loading = True
-                self.web_view.load_html(html, "file://localhost/")
+                # base URI = the file's folder, so relative links in raw HTML resolve
+                base_uri = Gio.File.new_for_path(self.window().current.base_path).get_uri()
+                self.web_view.load_html(html, base_uri.rstrip("/") + "/")
 
         elif step == Step.RENDER:
             # Last step: show the preview. This is a one-time step.
@@ -186,13 +192,17 @@ class PreviewHandler:
                 self.window().preview_stack.set_visible_child(self.window().webview_snapshot)
                 self.window().preview_stack.set_transition_type(Gtk.StackTransitionType.CROSSFADE)
             self.shown = False
-        elif event == WebKit.LoadEvent.FINISHED:
-            if self.web_view_pending_html:
-                self.__show(html=self.web_view_pending_html, step=Step.LOAD_WEBVIEW)
-                self.web_view_pending_html = None
 
     def on_rendered(self, web_view):
         self.loading = False
+
+        # HTML that arrived while this page was loading. Loading it here, after
+        # `loading` is cleared, instead of on FINISHED (where `loading` was still
+        # True, so it got re-queued and then dropped, leaving the preview stale).
+        if self.web_view_pending_html:
+            html, self.web_view_pending_html = self.web_view_pending_html, None
+            self.__show(html=html, step=Step.LOAD_WEBVIEW)
+            return
 
         # sync scroll before showing again the preview
         if self.settings.get_boolean("sync-scroll") and not self.scroll_handler_id:

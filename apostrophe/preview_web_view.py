@@ -13,8 +13,8 @@
 # with this program.  If not, see <http://www.gnu.org/licenses/>.
 # END LICENSE
 
+import json
 import math
-import webbrowser
 from pathlib import Path
 
 import gi
@@ -22,7 +22,9 @@ import gi
 from .helpers import get_media_path
 
 gi.require_version('WebKit', '6.0')
-from gi.repository import GObject, WebKit
+from gi.repository import Gio, GObject, Gtk, WebKit
+
+MARKDOWN_SUFFIXES = (".md", ".markdown")
 
 
 class PreviewWebView(WebKit.WebView):
@@ -38,6 +40,7 @@ class PreviewWebView(WebKit.WebView):
 
     __gsignals__ = {
         "rendered": (GObject.SIGNAL_RUN_LAST, None, ()),
+        "open-file": (GObject.SIGNAL_RUN_LAST, None, (Gio.File,)),
     }
 
     scroll_scale_ = 0
@@ -91,6 +94,16 @@ class PreviewWebView(WebKit.WebView):
         )
         self.content_manager = self.get_user_content_manager()
         self.content_manager.add_script(script)
+
+        mermaid_src = Path(get_media_path("/media/js/mermaid.min.js")).as_uri()
+        mermaid_loader = WebKit.UserScript.new(
+            Path(get_media_path("/media/js/mermaid_loader.js")).read_text()
+                .replace("MERMAID_SRC", json.dumps(mermaid_src)),
+            WebKit.UserContentInjectedFrames.TOP_FRAME,
+            WebKit.UserScriptInjectionTime.START,
+            None, None
+        )
+        self.content_manager.add_script(mermaid_loader)
         self.content_manager.connect("script-message-received::scrollChanged", self.on_webview_scroll)
         self.content_manager.connect("script-message-received::rendered", self.on_rendered)
         self.content_manager.register_script_message_handler("scrollChanged", None)
@@ -103,12 +116,25 @@ class PreviewWebView(WebKit.WebView):
                 self.notify("scroll_scale")
 
     def on_decide_policy(self, _web_view, decision, decision_type):
-        if decision_type == WebKit.PolicyDecisionType.NAVIGATION_ACTION and \
-                decision.get_navigation_action().is_user_gesture():
-            webbrowser.open(decision.get_navigation_action().get_request().get_uri())
-            decision.ignore()       # Do not follow the link in the WebView
-            return True
-        return False
+        if decision_type != WebKit.PolicyDecisionType.NAVIGATION_ACTION:
+            return False
+        action = decision.get_navigation_action()
+        if not action.is_user_gesture():
+            return False
+
+        uri = action.get_request().get_uri()
+        target = uri.partition("#")[0]
+        if target == (self.get_uri() or "").partition("#")[0]:
+            return False  # in-page #anchor: let the preview scroll to it
+
+        file = Gio.File.new_for_uri(target)
+        if file.get_uri_scheme() == "file" and target.lower().endswith(MARKDOWN_SUFFIXES):
+            self.emit("open-file", file)  # open other notes in Apostrophe itself
+        else:
+            # web links and other files: default browser / app
+            Gtk.UriLauncher.new(uri).launch(self.get_root(), None, None)
+        decision.ignore()  # Do not follow the link in the WebView
+        return True
 
     def on_rendered(self, *args, **kwargs):
         self.emit("rendered")

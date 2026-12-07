@@ -17,8 +17,15 @@ class ScrollObserver {
                     MathJax.Hub.Config({ messageStyle: "none" });
                 }
             }}
-            this.scrollChanged();
-            window.webkit.messageHandlers.rendered.postMessage("");
+            // report "rendered" only after mermaid diagrams are drawn, so the
+            // scroll position is synced against the final page height
+            const done = () => {
+                this.scrollChanged();
+                window.webkit.messageHandlers.rendered.postMessage("");
+            };
+            const diagrams = window.apostropheRenderMermaid ?
+                window.apostropheRenderMermaid() : Promise.resolve();
+            diagrams.then(done, done);
         });
 
         window.addEventListener('scroll', (e) => {
